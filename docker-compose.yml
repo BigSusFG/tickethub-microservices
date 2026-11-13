@@ -1,0 +1,211 @@
+name: tickethub
+
+x-common-env: &common-env
+  DATABASE_URL: postgresql://tickethub:tickethub@postgres:5432/tickethub
+  RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: tickethub
+      POSTGRES_PASSWORD: tickethub
+      POSTGRES_DB: tickethub
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tickethub -d tickethub"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  concerts:
+    build: ./services/concerts
+    environment:
+      <<: *common-env
+    ports:
+      - "8101:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  seats:
+    build: ./services/seats
+    environment:
+      <<: *common-env
+    ports:
+      - "8102:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      concerts:
+        condition: service_started
+
+  reservations:
+    build: ./services/reservations
+    environment:
+      <<: *common-env
+      SEATS_URL: http://seats:8000
+    ports:
+      - "8103:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      seats:
+        condition: service_started
+
+  orders:
+    build: ./services/orders
+    environment:
+      <<: *common-env
+    ports:
+      - "8104:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  payments:
+    build: ./services/payments
+    environment:
+      <<: *common-env
+    ports:
+      - "8105:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  tickets:
+    build: ./services/tickets
+    environment:
+      <<: *common-env
+    ports:
+      - "8106:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  users:
+    build: ./services/users
+    environment:
+      <<: *common-env
+    ports:
+      - "8107:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  recommendations:
+    build: ./services/recommendations
+    environment:
+      CONCERTS_URL: http://concerts:8000
+    ports:
+      - "8108:8000"
+    depends_on:
+      concerts:
+        condition: service_started
+
+  saga:
+    build: ./services/saga
+    environment:
+      RESERVATIONS_URL: http://reservations:8000
+      ORDERS_URL: http://orders:8000
+      PAYMENTS_URL: http://payments:8000
+      TICKETS_URL: http://tickets:8000
+      CONCERTS_URL: http://concerts:8000
+    ports:
+      - "8109:8000"
+    depends_on:
+      reservations:
+        condition: service_started
+      orders:
+        condition: service_started
+      payments:
+        condition: service_started
+      tickets:
+        condition: service_started
+
+  notifications:
+    build: ./services/notifications
+    environment:
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+    ports:
+      - "8110:8000"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+  monitor:
+    build: ./services/monitor
+    environment:
+      <<: *common-env
+      CONCERTS_URL: http://concerts:8000
+      SEATS_URL: http://seats:8000
+      RESERVATIONS_URL: http://reservations:8000
+      ORDERS_URL: http://orders:8000
+      PAYMENTS_URL: http://payments:8000
+      TICKETS_URL: http://tickets:8000
+      USERS_URL: http://users:8000
+      RECOMMENDATIONS_URL: http://recommendations:8000
+      SAGA_URL: http://saga:8000
+      NOTIFICATIONS_URL: http://notifications:8000
+    ports:
+      - "8010:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  gateway:
+    build: ./services/gateway
+    environment:
+      CONCERTS_URL: http://concerts:8000
+      SEATS_URL: http://seats:8000
+      RESERVATIONS_URL: http://reservations:8000
+      ORDERS_URL: http://orders:8000
+      PAYMENTS_URL: http://payments:8000
+      TICKETS_URL: http://tickets:8000
+      USERS_URL: http://users:8000
+      RECOMMENDATIONS_URL: http://recommendations:8000
+      SAGA_URL: http://saga:8000
+      NOTIFICATIONS_URL: http://notifications:8000
+      MONITOR_URL: http://monitor:8000
+    ports:
+      - "8000:8000"
+    depends_on:
+      concerts:
+        condition: service_started
+      seats:
+        condition: service_started
+      reservations:
+        condition: service_started
+      saga:
+        condition: service_started
+      monitor:
+        condition: service_started
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      gateway:
+        condition: service_started
+
+volumes:
+  postgres_data:
