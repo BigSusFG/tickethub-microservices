@@ -55,6 +55,8 @@ No necesitas instalar PostgreSQL, RabbitMQ, Node ni Python en Windows para ejecu
 
 ## 1. Ejecutar todo localmente
 
+Copia .env.example a .env y define dos contrasenas aleatorias distintas en formato hexadecimal para POSTGRES_PASSWORD y RABBITMQ_PASSWORD. No subas .env a Git. El proyecto Compose se llama tickethub-cloud y tiene volumenes independientes de main. Deten el proyecto original antes de iniciar esta rama para evitar conflictos de puertos.
+
 Abre PowerShell o CMD dentro de esta carpeta:
 
 ```powershell
@@ -69,8 +71,7 @@ Cuando termine, abre:
 - Gateway Swagger: http://localhost:8000/docs
 - Monitor: http://localhost:8010/status
 - RabbitMQ Management: http://localhost:15672
-  - usuario: `guest`
-  - password: `guest`
+  - usuario y password: RABBITMQ_USER y RABBITMQ_PASSWORD de .env
 
 Servicios individuales (Swagger):
 
@@ -173,7 +174,7 @@ RabbitMQ esta en:
 
 http://localhost:15672
 
-Credenciales `guest / guest`.
+Credenciales: RABBITMQ_USER y RABBITMQ_PASSWORD de .env.
 
 Al completar o cancelar una orden, `orders` escribe primero un evento en la tabla `outbox` dentro de PostgreSQL. Un worker intenta publicarlo a RabbitMQ. Si RabbitMQ esta detenido, el evento queda pendiente.
 
@@ -236,6 +237,19 @@ git push -u origin main
 El repositorio ya incluye `.gitignore` y no contiene contrasenas reales.
 
 ## 12. Preparado para nube
+
+### VM Ubuntu con Docker (AWS EC2, Azure VM, Google Compute Engine)
+
+Clona cloud-ready, configura .env e instala Git, Docker Engine y Compose. Ejecuta docker compose up -d --build. Los puertos publicados solo escuchan en loopback; PostgreSQL y AMQP quedan en la red Docker. No abras los puertos de aplicacion en el firewall. Accede desde tu PC mediante:
+
+```bash
+ssh -L 3000:127.0.0.1:3000 -L 8000:127.0.0.1:8000 -L 8010:127.0.0.1:8010 -L 8103:127.0.0.1:8103 -L 15672:127.0.0.1:15672 usuario@IP_VM
+```
+
+Abre http://localhost:3000. Para acceso publico usa un proxy HTTPS autenticado hacia el frontend en un origen independiente. No expongas API ni interfaces administrativas sin proteccion. Las pruebas de degradacion deben ejecutarse en la VM, pues controlan Docker localmente. Los volumenes de PostgreSQL y RabbitMQ conservan datos; cambiar .env no cambia las credenciales de volumenes ya inicializados. No uses down -v salvo que quieras eliminar datos.
+
+### Alternativa avanzada: servicios administrados
+
 
 Cada componente ya tiene Dockerfile y toda configuracion entre servicios usa variables de entorno. Por eso el mismo codigo puede desplegarse despues en Azure, AWS o Google Cloud reemplazando:
 
